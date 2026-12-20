@@ -107,6 +107,7 @@ curl http://localhost:8787/status
   | 404 | Unknown endpoint, or unknown save |
   | 405 | Wrong HTTP method |
   | 409 | Not allowed in the current game state (e.g. leaderboard not unlocked, unsaved changes) |
+  | 501 | The mod does not support this on the installed game version (see `compat_warnings`) |
   | 503 | Game not ready yet (`MainSim` or graphics device) |
   | 504 | The game's main thread did not answer in time. The request was **not** applied. |
 
@@ -157,7 +158,9 @@ Writes a script into the game and runs it.
 
 - **`execute`** - Runs the script on the save's live farm. To benchmark, have the script call the game's own `leaderboard_run()` or `simulate()`.
 - **`simulate`** - Runs the file in a fresh simulation, like the `simulate()` builtin, without needing a runner script. `/poll` reports the result as `sim_time_seconds`.
-- **`leaderboard`** - Runs the file as a leaderboard run, like `leaderboard_run()`, with that leaderboard's fixed start conditions. As in the game, the run repeats until 2 hours of simulated time have passed and **a completed run uploads its score to the Steam leaderboard**. Requires the leaderboard unlock in the loaded save.
+- **`leaderboard`** - Runs the file as a leaderboard run, like `leaderboard_run()`, with that leaderboard's fixed start conditions. As in the game, the run repeats until 2 hours of simulated time have passed. Requires the leaderboard unlock in the loaded save.
+
+**Nothing started through the API is submitted to the Steam leaderboard**, in any mode, including a `leaderboard_run()` call inside an `execute` script. The run, its result screen and the time in `/poll` are unchanged; only the score upload is dropped. Leaderboard runs you start by hand in the game are still submitted, even if the script was uploaded through the API. The game's achievements and stats are not affected by this. If a game update breaks the hook that does this, `compat_warnings` says so and leaderboard runs are refused with 501.
 
 Any previous run is stopped first. Requests that fail validation (bad JSON, unknown item/unlock/leaderboard, game not ready) are rejected before that happens; a parse error is detected after the previous run was stopped.
 
@@ -186,7 +189,7 @@ Status, results, output and inventory of the current run.
   "error": null,
   "sim_time_seconds": null,
   "run_times": [61.2, 60.8],
-  "leaderboard": { "name": "hay_single", "completed": true, "average_time_seconds": 61.0, "runs": 118 },
+  "leaderboard": { "name": "hay_single", "completed": true, "average_time_seconds": 61.0, "runs": 118, "submitted_to_steam": false },
   "time_seconds": 42.5,
   "leaderboard_runs_so_far": 0,
   "items": { "hay": 100000512, "power": 999 },
@@ -202,7 +205,7 @@ Status, results, output and inventory of the current run.
 - `error` - the game's runtime error message and trace when `state` is `error`. The game pauses a script that hits a runtime error instead of ending it, so without this a failed script would look like it is still running.
 - `sim_time_seconds` - sim-clock duration of the last `simulate`-type run (simulate mode, or the most recent `simulate()` call a script made)
 - `run_times` - sim-clock duration of each attempt of a leaderboard run, whether or not the script prints anything
-- `leaderboard` - the game's final result for a leaderboard run: whether it completed (goal reached), the average time and the number of attempts. `null` until the run ends.
+- `leaderboard` - the game's final result for a leaderboard run: whether it completed (goal reached), the average time, the number of attempts, and `submitted_to_steam` (always `false` for runs started through the API). `null` until the run ends.
 - `time_seconds` - sim clock of the simulation currently active
 - `leaderboard_runs_so_far`, `leaderboard_total_time_seconds` - attempts completed in the leaderboard run in progress and their combined sim time (the run ends at 7200)
 - `items` - inventory of the simulation currently active

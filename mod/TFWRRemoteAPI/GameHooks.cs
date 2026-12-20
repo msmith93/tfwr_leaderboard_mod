@@ -109,6 +109,8 @@ namespace TFWRRemoteAPI
         public static string LeaderboardName;
         public static double LeaderboardAverageSeconds;
         public static int LeaderboardRuns;
+        /// <summary>Whether the result was sent to the Steam leaderboard. Never true for API runs.</summary>
+        public static bool LeaderboardSubmitted;
 
         public static bool IsActive
         {
@@ -130,18 +132,33 @@ namespace TFWRRemoteAPI
                 LeaderboardName = null;
                 LeaderboardAverageSeconds = 0;
                 LeaderboardRuns = 0;
+                LeaderboardSubmitted = false;
             }
         }
     }
 
     /// <summary>
     /// Harmony hooks that capture run outcomes the game otherwise only shows on screen:
-    /// runtime errors, the sim time of simulate() runs, and leaderboard results.
+    /// runtime errors, the sim time of simulate() runs, and leaderboard results. They also keep
+    /// runs started through the API off the Steam leaderboard.
     /// Each hook is applied independently; one that no longer matches the game is reported
     /// as a compat warning and the rest keep working.
     /// </summary>
     public static class GameHooks
     {
+        /// <summary>
+        /// True from the moment the API starts a run until the player starts a script by hand.
+        /// Deliberately not tied to <see cref="RunState"/>: a run's state can already be
+        /// finished or error by the time the game shows (and would submit) its result.
+        /// </summary>
+        public static volatile bool ApiOwnsRun;
+
+        /// <summary>Set while the API itself is calling MainSim.StartMainExecution.</summary>
+        public static volatile bool ApiIsStarting;
+
+        /// <summary>False when the game no longer matches the hook that blocks Steam submissions.</summary>
+        public static bool SubmitGuardInstalled { get; private set; }
+
         public static void Install(string harmonyId)
         {
             var harmony = new Harmony(harmonyId);
@@ -152,9 +169,13 @@ namespace TFWRRemoteAPI
                 "/poll does not report the final leaderboard result");
             Patch(harmony, typeof(MainSim), "LeaderboardExecutionFinished", nameof(LeaderboardExecutionFinishedPrefix), null,
                 "/poll does not report sim_time_seconds or run_times");
+            SubmitGuardInstalled = Patch(harmony, typeof(Leaderboard), "FillLeaderboard", nameof(FillLeaderboardPrefix), null,
+                "API runs cannot be kept off the Steam leaderboard, so leaderboard runs are refused");
+            Patch(harmony, typeof(MainSim), "StartMainExecution", nameof(StartMainExecutionPrefix), null,
+                "after an API run, leaderboard runs started by hand are not submitted to Steam either until the game restarts");
         }
 
-        private static void Patch(Harmony harmony, Type type, string method, string prefix, string postfix, string consequence)
+        private static bool Patch(Harmony harmony, Type type, string method, string prefix, string postfix, string consequence)
         {
             try
             {
@@ -162,16 +183,39 @@ namespace TFWRRemoteAPI
                 if (original == null)
                 {
                     Compat.Warn($"{type.Name}.{method} not found: {consequence}");
-                    return;
+                    return false;
                 }
                 harmony.Patch(original,
                     prefix: prefix == null ? null : new HarmonyMethod(typeof(GameHooks), prefix),
                     postfix: postfix == null ? null : new HarmonyMethod(typeof(GameHooks), postfix));
+                return true;
             }
             catch (Exception ex)
             {
                 Compat.Warn($"Could not hook {type.Name}.{method} ({ex.Message}): {consequence}");
+                return false;
             }
+        }
+
+        // The player pressed play (or the API did, see ApiIsStarting). The game ignores the call
+        // while something is executing, so that does not change who owns the run.
+        private static void StartMainExecutionPrefix(MainSim __instance)
+        {
+            if (!ApiIsStarting && !__instance.IsExecuting()) ApiOwnsRun = false;
+        }
+
+        // The only place the game hands a score to Steam. A score of 0 is its own way of showing
+        // the board without submitting (it does this for cancelled runs), so the result screen
+        // still works. The time on that screen and in /poll comes from StopLeaderboardRun.
+        private static void FillLeaderboardPrefix(string leaderboardName, ref int score)
+        {
+            if (ApiOwnsRun && score != 0)
+            {
+                int blocked = score;
+                score = 0;
+                Plugin.Log.LogInfo($"Not submitting {blocked} ms to Steam leaderboard '{leaderboardName}': the run was started through the API");
+            }
+            lock (RunState.Lock) { RunState.LeaderboardSubmitted = score != 0; }
         }
 
         // Runs on the simulation thread.

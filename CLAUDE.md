@@ -105,6 +105,7 @@ leaderboard_run(leaderboard, filename, speedup)
 - `filename`: name of a code file already in the game workspace
 - `speedup`: speed multiplier (5000 recommended)
 - Returns: `None` -- have the algorithm script self-report timing with `quick_print("FINAL_TIME: ", get_time())`. The mod independently reports each repetition's time (`run_times`) and the game's final result (`leaderboard`: completed, average, runs) in `/poll`.
+- API-started runs are never submitted to the Steam leaderboard; only runs the user starts by hand in the game are.
 
 See `documentation/docs/unlocks/leaderboard.md` for all leaderboard names and win conditions.
 

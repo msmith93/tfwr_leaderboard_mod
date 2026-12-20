@@ -464,6 +464,8 @@ namespace TFWRRemoteAPI
                 return ApiResponse.Error(400, $"Unknown mode '{mode}'. Use \"execute\", \"simulate\" or \"leaderboard\".");
             if (mode == "execute" && string.IsNullOrEmpty(code))
                 return ApiResponse.Error(400, "'code' field is required");
+            if (!GameHooks.SubmitGuardInstalled && (mode == "leaderboard" || (code != null && code.Contains("leaderboard_run"))))
+                return ApiResponse.Error(501, "Leaderboard runs are disabled: on this game version the mod cannot keep them off the Steam leaderboard (see compat_warnings in /status)");
 
             string runId = Guid.NewGuid().ToString("N").Substring(0, 8);
 
@@ -576,6 +578,9 @@ namespace TFWRRemoteAPI
 
                 _dismissArmedUntil = float.PositiveInfinity;
                 _startingFrames = 0;
+                // From here until the player starts a script by hand, no result goes to Steam.
+                GameHooks.ApiOwnsRun = true;
+                GameHooks.ApiIsStarting = true;
                 try
                 {
                     if (mode == "execute")
@@ -594,6 +599,10 @@ namespace TFWRRemoteAPI
                 {
                     EndRun(RunState.Error);
                     throw;
+                }
+                finally
+                {
+                    GameHooks.ApiIsStarting = false;
                 }
                 Log.LogInfo($"Started run {runId}: mode={mode} file='{filename}'");
 
@@ -665,6 +674,7 @@ namespace TFWRRemoteAPI
                         .Bool("completed", RunState.LeaderboardCompleted)
                         .Num("average_time_seconds", RunState.LeaderboardAverageSeconds)
                         .Num("runs", RunState.LeaderboardRuns)
+                        .Bool("submitted_to_steam", RunState.LeaderboardSubmitted)
                         .ToString());
                 }
                 else

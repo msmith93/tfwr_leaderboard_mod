@@ -60,7 +60,7 @@ The mod also accepts `mode: "simulate"` (with `seed`, `items`, `unlocks`, `globa
 
 ### Primary: leaderboard_run() (recommended)
 
-Uses the exact fixed starting conditions for each leaderboard category. No risk of misconfiguring items or unlocks. Internally repeats the simulation for 2 hours of game time and averages the results, which is how the real leaderboard works. A run that reaches the goal uploads its average to the Steam leaderboard, exactly as when started by hand.
+Uses the exact fixed starting conditions for each leaderboard category. No risk of misconfiguring items or unlocks. Internally repeats the simulation for 2 hours of game time and averages the results, which is how the real leaderboard works. Runs started through the API are never submitted to the Steam leaderboard (the mod drops the upload; `/poll` shows `leaderboard.submitted_to_steam: false`), so the user's recorded best does not change. Only runs the user starts by hand in the game count.
 
 ```
 leaderboard_run(leaderboard, filename, speedup)
