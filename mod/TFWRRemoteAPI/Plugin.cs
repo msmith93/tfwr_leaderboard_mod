@@ -157,6 +157,8 @@ namespace TFWRRemoteAPI
                     AutoDismiss(mainSim);
                     CloseMenuWhenLoaded(mainSim);
                     GameBridge.UpdateCamera(mainSim);
+                    Typist.Update();
+                    Studio.Update(mainSim);
                 }
             }
             catch (Exception ex)
@@ -169,6 +171,7 @@ namespace TFWRRemoteAPI
         {
             try
             {
+                Studio.Draw();
                 Overlay.Draw();
             }
             catch (Exception ex)
@@ -358,6 +361,15 @@ namespace TFWRRemoteAPI
                 case "/camera":
                     if (method != "POST") return HandleCameraGet();
                     return HandleCamera(ReadBody(request));
+                case "/window":
+                    if (method != "POST") return ApiResponse.Error(405, "POST required");
+                    return HandleWindow(ReadBody(request));
+                case "/studio":
+                    if (method != "POST") return ApiResponse.Error(405, "POST required");
+                    return HandleStudio(ReadBody(request));
+                case "/type":
+                    if (method != "POST") return ApiResponse.Error(405, "POST required");
+                    return HandleType(ReadBody(request));
                 case "/screenshot":
                     return HandleScreenshot();
                 case "/leaderboard":
@@ -895,6 +907,98 @@ namespace TFWRRemoteAPI
                         && (Overlay.CaptionUntil <= 0f || Time.unscaledTime <= Overlay.CaptionUntil))
                     .Bool("scoreboard_visible", Overlay.Title != null)
                     .ToString());
+            });
+        }
+
+        /// <summary>
+        /// POST /window {"filename", "x", "y", "code"}: put a code window's top-left corner at a screen position
+        /// (fractions, origin top-left). {"close_others": true} closes every other code window.
+        /// </summary>
+        private ApiResponse HandleWindow(string body)
+        {
+            var req = ParseOptionalBody(body);
+            string name = MiniJson.GetString(req, "filename", "");
+            if (name.EndsWith(".py", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 3);
+            if (name.Length == 0) return ApiResponse.Error(400, "'filename' field is required");
+            return RunOnMainThreadSync(() =>
+            {
+                var mainSim = MainSim.Inst;
+                if (mainSim == null) return ApiResponse.Error(503, "MainSim not ready");
+                if (!IsGraphicsReady()) return ApiResponse.Error(503, "Graphics device not ready; poll GET /status until graphics_ready is true.");
+                CodeWindow cw;
+                // "code": open the window (or replace its text) without running anything.
+                if (req.ContainsKey("code"))
+                    GameBridge.EnsureCodeWindow(mainSim, name, MiniJson.GetString(req, "code", ""));
+                if (!mainSim.workspace.codeWindows.TryGetValue(name, out cw) || cw == null)
+                    return ApiResponse.Error(404, "No open code window: " + name);
+                if (MiniJson.GetBool(req, "close_others", false))
+                    foreach (var kv in new List<KeyValuePair<string, CodeWindow>>(mainSim.workspace.codeWindows))
+                        if (kv.Key != name) GameBridge.CloseCodeWindow(kv.Key, kv.Value);
+
+                var rt = cw.GetComponent<RectTransform>();
+                var c = new Vector3[4];   // bottom-left, top-left, top-right, bottom-right (canvas world = pixels)
+                rt.GetWorldCorners(c);
+                if (req.ContainsKey("x") && req.ContainsKey("y"))
+                {
+                    var target = new Vector3((float)MiniJson.GetNumber(req, "x", 0) * Screen.width,
+                        (1f - (float)MiniJson.GetNumber(req, "y", 0)) * Screen.height, c[1].z);
+                    rt.position += target - c[1];
+                    rt.GetWorldCorners(c);
+                }
+                return ApiResponse.Ok(new MiniJson.ObjectWriter()
+                    .Num("x", Math.Round(c[1].x / Screen.width, 4)).Num("y", Math.Round(1f - c[1].y / Screen.height, 4))
+                    .Num("width", Math.Round((c[2].x - c[1].x) / Screen.width, 4))
+                    .Num("height", Math.Round((c[1].y - c[0].y) / Screen.height, 4)).ToString());
+            });
+        }
+
+        /// <summary>
+        /// POST /studio, teaching aids drawn on the farm for recordings. Only the keys given change:
+        /// "labels": true/false   live cactus size / petal count / dead mark on every tile
+        /// "trail": true/false    mark visited tiles, coloured per drone (clears when switched on)
+        /// "timefactor": n        change the speed of the running simulation (1 = real time)
+        /// "timer": true/false    show or hide the game's simulation clock
+        /// </summary>
+        private ApiResponse HandleStudio(string body)
+        {
+            var req = ParseOptionalBody(body);
+            double factor = MiniJson.GetNumber(req, "timefactor", 1);
+            if (!(factor > 0) || double.IsInfinity(factor)) return ApiResponse.Error(400, "'timefactor' must be greater than 0");
+            return RunOnMainThreadSync(() =>
+            {
+                var mainSim = MainSim.Inst;
+                if (mainSim == null) return ApiResponse.Error(503, "MainSim not ready");
+                if (req.ContainsKey("labels")) Studio.Labels = MiniJson.GetBool(req, "labels", false);
+                if (req.ContainsKey("trail")) Studio.SetTrail(MiniJson.GetBool(req, "trail", false));
+                if (req.ContainsKey("timer")) Studio.HideTimer = !MiniJson.GetBool(req, "timer", true);
+                if (req.ContainsKey("timefactor")) mainSim.TimeFactor = factor;
+                return ApiResponse.Ok(new MiniJson.ObjectWriter().Bool("labels", Studio.Labels).Bool("trail", Studio.Trail)
+                    .Bool("timer", !Studio.HideTimer)                    .Num("timefactor", mainSim.TimeFactor).ToString());
+            });
+        }
+
+        /// <summary>
+        /// POST /type {"filename", "text", "cps", "at"}: type text into a code window at a human pace.
+        /// "at" is the character offset (default: end). Progress: the response of an empty "text".
+        /// </summary>
+        private ApiResponse HandleType(string body)
+        {
+            var req = ParseOptionalBody(body);
+            return RunOnMainThreadSync(() =>
+            {
+                var mainSim = MainSim.Inst;
+                if (mainSim == null) return ApiResponse.Error(503, "MainSim not ready");
+                string text = MiniJson.GetString(req, "text", "");
+                if (text.Length > 0)
+                {
+                    CodeWindow cw;
+                    string name = MiniJson.GetString(req, "filename", "");
+                    if (name.EndsWith(".py", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 3);
+                    if (!mainSim.workspace.codeWindows.TryGetValue(name, out cw) || cw == null)
+                        return ApiResponse.Error(404, "No open code window: " + name);
+                    Typist.Start(cw, text, (int)MiniJson.GetNumber(req, "at", -1), (float)MiniJson.GetNumber(req, "cps", 20));
+                }
+                return ApiResponse.Ok(new MiniJson.ObjectWriter().Num("remaining", Typist.Remaining).ToString());
             });
         }
 

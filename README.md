@@ -111,6 +111,9 @@ Expected:
 | `/load-save` | POST | Load a save and close the title menu |
 | `/overlay` | POST | Caption strip and scoreboard drawn over the game |
 | `/camera` | GET/POST | Frame the farm, set zoom |
+| `/window` | POST | Open, move or close code windows without running anything |
+| `/type` | POST | Type text into a code window at a human pace |
+| `/studio` | POST | Teaching aids for recordings: plant labels, drone trails, hide the clock, change sim speed |
 | `/leaderboard` | GET | Read-only Steam leaderboard: top times, percentiles, rank of a time |
 | `/screenshot` | GET | Save the current frame |
 

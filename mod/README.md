@@ -339,6 +339,44 @@ While the API holds the camera, the game's scroll limits are lifted (they normal
 
 `GET /camera` reports `zoom`, `world_size`, the screen size and `farm_rect` (where the farm currently is, in screen fractions).
 
+### `POST /window`
+
+Opens, moves or closes code windows without running anything, for arranging the screen before a recording.
+
+```json
+{ "filename": "bubble", "code": "harvest()", "x": 0.02, "y": 0.12, "close_others": true }
+```
+
+| Field | Description |
+| ----- | ----------- |
+| `filename` | The code window (required) |
+| `code` | Open the window if needed and set its text. Left out: the window must already be open (404 otherwise) |
+| `x`, `y` | Move the window's top-left corner here, in fractions of the screen with the origin at the **top-left**. Values above 1 park it off-screen. |
+| `close_others` | `true` closes every other code window. The script files stay. |
+
+Returns the window's `x`, `y`, `width` and `height` in the same units. Window sizes follow the zoom, so move windows after `/camera` has settled.
+
+### `POST /type`
+
+Types text into an open code window at a human pace, for videos that show code being written.
+
+```json
+{ "filename": "bubble", "text": "for i in range(5):\n    move(East)\n", "cps": 20, "at": 0 }
+```
+
+`cps` is characters per second (default 20) and `at` the character offset to insert at (default: the end). The call returns at once; it reports `remaining` characters, and so does a later `POST /type` with `{}`.
+
+### `POST /studio`
+
+Teaching aids drawn on the farm. Only the keys you send change.
+
+| Field | Description |
+| ----- | ----------- |
+| `labels` | Show each cactus's size (green once it is grown and sorted), each sunflower's petal count, and mark dead pumpkins |
+| `trail` | Mark the tiles drones have visited, one colour per drone, bigger dots for repeat visits. Turning it on clears the old trail. |
+| `timer` | `false` hides the game's simulation clock |
+| `timefactor` | Speed of the running simulation (1 = real time). Lets a script do its setup fast and then run at watchable speed. |
+
 ### `GET /leaderboard`
 
 Read-only look at a Steam leaderboard through the game's own Steam session. Nothing is uploaded.
@@ -444,6 +482,8 @@ Plugin.cs      BepInEx entry point: HTTP listener, routing, endpoint handlers, r
 GameBridge.cs  Wrappers around game APIs: code windows, parsing, stop/cleanup, saves, inventory
 GameHooks.cs   Startup compatibility check, run state, Harmony hooks that capture run outcomes
 Overlay.cs     Caption strip and scoreboard panel drawn over the game (IMGUI)
+Studio.cs      Plant labels and drone trails drawn on the farm (IMGUI)
+Typist.cs      Types text into a code window at a human pace
 SteamBoard.cs  Read-only Steam leaderboard queries (entry count, top times, percentiles, rank of a time)
 MiniJson.cs    Dependency-free JSON reader/writer (unit tested in ../TFWRRemoteAPI.Tests)
 ```
