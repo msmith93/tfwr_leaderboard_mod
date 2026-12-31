@@ -21,6 +21,10 @@ namespace TFWRRemoteAPI
         public static FieldInfo CodeWindowErrorStartIndex;
         public static FieldInfo BuiltinResetUnlocks;
         public static MethodInfo BuiltinGetUnlockStrings;
+        public static FieldInfo CactusSize;
+        public static MethodInfo CactusIsSorted;
+        public static FieldInfo SunflowerPetals;
+        public static FieldInfo LeaderboardTimeText;
 
         private const BindingFlags Inst = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         private const BindingFlags Stat = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
@@ -39,6 +43,16 @@ namespace TFWRRemoteAPI
                 "parse errors are reported without a line number");
             BuiltinResetUnlocks = Field(typeof(BuiltinFunctions), "resetUnlocks", Stat,
                 "simulate mode with explicit unlocks omits the base unlock set");
+
+            CactusSize = Field(typeof(Cactus), "number", Inst,
+                "/studio labels do not show cactus sizes");
+            SunflowerPetals = Field(typeof(Sunflower), "number", Inst,
+                "/studio labels do not show petal counts");
+            LeaderboardTimeText = Field(typeof(LeaderboardManager), "timeText", Inst,
+                "/studio cannot hide the simulation clock");
+            CactusIsSorted = typeof(Cactus).GetMethod("IsSorted", Inst, null, new[] { typeof(bool) }, null);
+            if (CactusIsSorted == null)
+                Warn("Cactus.IsSorted not found: /studio labels do not mark sorted cacti");
 
             try
             {

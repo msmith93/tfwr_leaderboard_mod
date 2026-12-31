@@ -75,6 +75,9 @@ The game must be running with the TFWRRemoteAPI mod loaded. Full docs: `mod/READ
 | `/load-save` | POST | Load a save and close the title menu |
 | `/overlay` | POST | On-screen caption strip and scoreboard panel for people watching |
 | `/camera` | GET/POST | Frame the farm (`{"fit": true}`), set zoom, or release the view |
+| `/window` | POST | Open, move or close code windows without running anything |
+| `/type` | POST | Type text into a code window at a human pace |
+| `/studio` | POST | Teaching aids for recordings: plant labels, drone trails, hide the clock, change sim speed |
 | `/leaderboard` | GET | Read-only Steam leaderboard: entry count, top times, percentiles, rank of a time; use `python3 scripts/leaderboard.py <Leaderboard> [time]` |
 | `/screenshot` | GET | Save the current frame; use `python3 scripts/screenshot.py out.png` |
 
